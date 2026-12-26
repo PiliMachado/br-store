@@ -10,7 +10,7 @@ const env = { ADMIN_EMAIL: 'Tienda@ejemplo.uy', ADMIN_PASSWORD: 'clave-principal
 
 before(async () => {
   carpeta = await mkdtemp(join(tmpdir(), 'br-'));
-  srv = crearServidor({ carpeta, env });
+  srv = crearServidor({ carpeta, env, planilla: { enlace: '' } });
   await new Promise((ok) => srv.listen(0, ok));
   base = `http://localhost:${srv.address().port}/api/`;
 });

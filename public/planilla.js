@@ -1,6 +1,6 @@
 // Une el catálogo con la planilla de Google. La usan la página y el servidor.
 // Pegá acá el enlace para compartir la planilla ("Cualquier persona con el enlace", lector).
-export const PLANILLA = '';
+export const PLANILLA = 'https://docs.google.com/spreadsheets/d/1SWf5otpRu35LgXEymDNHeawAH6TKiHxU/edit';
 
 export function enlaceCsv(enlace) {
   let u;
