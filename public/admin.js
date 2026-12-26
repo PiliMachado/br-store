@@ -1,0 +1,197 @@
+import { FONDOS } from './config.js';
+import { h, api, avisar, foto } from './util.js';
+import { achicar, quitarFondo, puedeQuitarFondo } from './fotos.js';
+
+let raiz, yo, datos, buscado = '';
+
+export async function iniciar(app) {
+  raiz = app;
+  try { yo = await api('yo'); } catch (e) { yo = null; avisar(e.message); }
+  if (yo) await cargar(); else pantallaEntrar();
+}
+
+function falla(e) {
+  avisar(e.message);
+  if (e.status === 401 && yo) { yo = null; pantallaEntrar(); }
+}
+
+// Deshabilita el botón mientras se guarda, para no mandar dos veces.
+async function ocupado(boton, tarea) {
+  const antes = boton.textContent;
+  boton.disabled = true; boton.textContent = 'Un momento…';
+  try { await tarea(); } catch (e) { falla(e); } finally { boton.disabled = false; boton.textContent = antes; }
+}
+
+const barra = (...x) => h('header.barra', null, h('a.marca', { href: '#inicio', onclick: salirDeRuta, ariaLabel: 'Ver la tienda' }, h('img', { src: 'img/logo-blanco.svg', alt: 'BR.STORE' })), h('nav', null, x));
+function salirDeRuta(e) { if (/\/admin\/?$/.test(location.pathname)) { e.preventDefault(); location.href = '/'; } }
+
+const campo = (texto, control, ayuda) => h('label.campo', null, h('span', null, texto), control, ayuda && h('small', null, ayuda));
+
+function pantallaEntrar() {
+  const email = h('input', { id: 'email', type: 'email', required: true, autocomplete: 'username' });
+  const clave = h('input', { id: 'clave', type: 'password', required: true, autocomplete: 'current-password' });
+  const boton = h('button.boton', { type: 'submit' }, 'Ingresar');
+  raiz.replaceChildren(barra(h('a', { href: '#inicio', onclick: salirDeRuta }, 'Ver la tienda')),
+    h('main.entrar', null, h('h1', null, 'Administrar la tienda'),
+      h('form', { onsubmit: (e) => { e.preventDefault(); ocupado(boton, async () => { yo = await api('entrar', { method: 'POST', body: { email: email.value, clave: clave.value } }); await cargar(); }); } },
+        campo('Correo', email), campo('Contraseña', clave), boton)));
+}
+
+async function cargar() {
+  try { datos = await api('admin/productos'); } catch (e) { return falla(e); }
+  lista();
+}
+
+const cabecera = () => barra(
+  h('a', { href: '#inicio', onclick: salirDeRuta }, 'Ver la tienda'),
+  yo.principal && h('button', { onclick: cuentas }, 'Cuentas'),
+  h('button', { onclick: async () => { try { await api('salir', { method: 'POST' }); yo = null; pantallaEntrar(); } catch (e) { falla(e); } } }, 'Salir'));
+
+function pantalla(...x) { raiz.replaceChildren(cabecera(), h('main.admin', null, x)); scrollTo(0, 0); }
+
+/* ---------- lista ---------- */
+
+function lista() {
+  const filas = h('ul.filas');
+  const pintar = () => {
+    const t = buscado.toLowerCase();
+    filas.replaceChildren(...datos.productos.filter((p) => p.nombre.toLowerCase().includes(t)).map(fila));
+  };
+  const sinPrecio = datos.productos.filter((p) => !p.precio).length;
+  pintar();
+  pantalla(
+    h('div.admin-cabeza', null, h('h1', null, 'Productos'), h('button.boton', { onclick: () => editar(null) }, 'Agregar producto')),
+    h('p', null, `${datos.productos.length} productos.`, sinPrecio ? ` ${sinPrecio} todavía no tienen precio y se muestran como "Consultar precio".` : ''),
+    h('input.buscar', { type: 'search', id: 'buscar-admin', placeholder: 'Buscar producto', ariaLabel: 'Buscar producto', value: buscado, oninput: (e) => { buscado = e.target.value; pintar(); } }),
+    filas);
+}
+
+const enteroOVacio = (t) => { const x = t.replace(/[\s.$]/g, ''); return x === '' ? null : Number(x); };
+
+function fila(p) {
+  const v = p.variantes[0];
+  const guardar = async (cambios) => {
+    const nuevo = await api(`admin/productos/${p.id}`, { method: 'PUT', body: cambios });
+    Object.assign(p, nuevo);
+    avisar('Guardado.');
+  };
+  const precio = h('input', { type: 'text', inputMode: 'numeric', value: p.precio ?? '', placeholder: 'Sin precio', ariaLabel: `Precio de ${p.nombre}`,
+    onchange: async (e) => {
+      try { await guardar({ precio: enteroOVacio(e.target.value) }); } catch (x) { falla(x); }
+      e.target.value = p.precio ?? '';
+    },
+    onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); } });
+  const visible = h('input', { type: 'checkbox', checked: p.visible, onchange: async (e) => {
+    try { await guardar({ visible: e.target.checked }); } catch (x) { falla(x); }
+    e.target.checked = p.visible;
+  } });
+  return h('li', null, foto(v.fotos[0], v.fondo, ''),
+    h('div.fila-nombre', null, h('strong', null, p.nombre), h('span', null, p.variantes.map((x) => x.color).join(', '))),
+    h('label.fila-precio', null, '$', precio),
+    h('label.interruptor', null, visible, 'Visible'),
+    h('button.boton.suave', { onclick: () => editar(p) }, 'Editar'));
+}
+
+/* ---------- edición ---------- */
+
+function editar(original) {
+  const p = structuredClone(original ?? { nombre: '', categoria: datos.categorias[0].id, descripcion: '', precio: null, talles: [], visible: true, variantes: [{ color: '', fondo: 'lavanda', fotos: [] }] });
+  const nombre = h('input', { id: 'p-nombre', required: true, maxLength: 100, value: p.nombre });
+  const categoria = h('select', { id: 'p-categoria' }, datos.categorias.map((c) => h('option', { value: c.id, selected: c.id === p.categoria }, c.nombre)));
+  const precio = h('input', { id: 'p-precio', type: 'text', inputMode: 'numeric', value: p.precio ?? '', placeholder: 'Consultar precio' });
+  const talles = h('input', { id: 'p-talles', value: p.talles.join(', '), placeholder: 'S, M, L' });
+  const descripcion = h('textarea', { id: 'p-desc', rows: 3, maxLength: 600, value: p.descripcion });
+  const visible = h('input', { type: 'checkbox', checked: p.visible });
+  const quitar = h('input', { type: 'checkbox', checked: puedeQuitarFondo });
+  const colores = h('div.colores');
+  const guardar = h('button.boton', { type: 'submit' }, 'Guardar');
+  let cargando = 0;
+
+  const pintar = () => colores.replaceChildren(...p.variantes.map((v, i) => h('fieldset.color', null,
+    h('div.color-cabeza', null,
+      campo('Color', h('input', { value: v.color, maxLength: 40, placeholder: 'Ej.: Negro', oninput: (e) => { v.color = e.target.value; } })),
+      h('div.campo', null, h('span', null, 'Fondo'),
+        h('div.fondos', { role: 'group', ariaLabel: 'Color de fondo' }, FONDOS.map((f) => h(`button.f-${f.id}`, { type: 'button', title: f.nombre, ariaLabel: f.nombre, 'aria-pressed': String(v.fondo === f.id), onclick: () => { v.fondo = f.id; pintar(); } })))),
+      p.variantes.length > 1 && h('button.enlace', { type: 'button', onclick: () => { p.variantes.splice(i, 1); pintar(); } }, 'Quitar color')),
+    h('div.fotos', null,
+      v.fotos.map((f, j) => h('div.foto-editar', null, foto(f, v.fondo, `Foto ${j + 1}`),
+        h('div', null,
+          j > 0 && h('button.enlace', { type: 'button', onclick: () => { v.fotos.unshift(...v.fotos.splice(j, 1)); pintar(); } }, 'Usar primera'),
+          h('button.enlace', { type: 'button', onclick: () => { v.fotos.splice(j, 1); pintar(); } }, 'Quitar')))),
+      h('label.subir', null, h('input', { type: 'file', accept: 'image/*', multiple: true, onchange: (e) => subir(v, [...e.target.files], e.target) }), h('span', null, 'Subir fotos'))))));
+
+  async function subir(v, archivos, control) {
+    const texto = control.nextElementSibling;
+    control.disabled = true; cargando++; guardar.disabled = true;
+    for (const [n, a] of archivos.entries()) {
+      texto.textContent = `Subiendo ${n + 1} de ${archivos.length}…`;
+      try {
+        let recorte = false, lista;
+        if (quitar.checked) {
+          texto.textContent = `Quitando el fondo, ${n + 1} de ${archivos.length}…`;
+          try { lista = await quitarFondo(a); recorte = true; } catch (e) { console.error(e); avisar('No pudimos quitar el fondo. Subimos la foto completa.'); }
+        }
+        lista ??= await achicar(a);
+        v.fotos.push({ src: (await api('admin/fotos', { method: 'POST', body: lista })).src, recorte });
+      } catch (e) {
+        avisar(e.message);
+        if (e.status === 401) break;
+      }
+    }
+    if (!--cargando) guardar.disabled = false;
+    pintar();
+  }
+
+  const borrar = h('button.enlace', { type: 'button', onclick: () => {
+    if (!borrar.dataset.seguro) { borrar.dataset.seguro = 1; borrar.textContent = 'Tocá de nuevo para eliminarlo definitivamente'; return; }
+    ocupado(borrar, async () => { await api(`admin/productos/${p.id}`, { method: 'DELETE' }); avisar('Producto eliminado.'); await cargar(); });
+  } }, 'Eliminar producto');
+
+  pintar();
+  pantalla(
+    h('button.enlace', { onclick: lista }, 'Volver sin guardar'),
+    h('h1', null, original ? 'Editar producto' : 'Agregar producto'),
+    h('form.editar', { onsubmit: (e) => {
+      e.preventDefault();
+      ocupado(guardar, async () => {
+        const body = { ...p, nombre: nombre.value, categoria: categoria.value, precio: enteroOVacio(precio.value), talles: talles.value.split(',').map((t) => t.trim()).filter(Boolean), descripcion: descripcion.value, visible: visible.checked };
+        const conFotos = body.variantes.filter((v) => v.fotos.length);
+        const nombres = conFotos.map((v) => v.color.trim().toLowerCase());
+        if (conFotos.length > 1 && (nombres.includes('') || new Set(nombres).size < nombres.length)) throw new Error('Poné un nombre distinto a cada color.');
+        await api(original ? `admin/productos/${p.id}` : 'admin/productos', { method: original ? 'PUT' : 'POST', body });
+        avisar('Guardado. Ya se ve en la tienda.');
+        await cargar();
+      });
+    } },
+      campo('Nombre', nombre),
+      h('div.dos', null, campo('Categoría', categoria), campo('Precio en pesos', precio, 'Si lo dejás vacío dice "Consultar precio".')),
+      campo('Talles', talles, 'Separados por comas. Si no ponés ninguno, quien compra escribe el suyo.'),
+      campo('Descripción', descripcion),
+      h('h2', null, 'Colores y fotos'),
+      puedeQuitarFondo && h('label.interruptor', null, quitar, 'Quitar el fondo de las fotos que suba y poner el color elegido'),
+      colores,
+      h('button.boton.suave', { type: 'button', onclick: () => { p.variantes.push({ color: '', fondo: FONDOS[p.variantes.length % 5].id, fotos: [] }); pintar(); } }, 'Agregar otro color'),
+      h('label.interruptor', null, visible, 'Mostrar en la tienda'),
+      h('div.acciones', null, guardar, original && borrar)));
+}
+
+/* ---------- cuentas ---------- */
+
+async function cuentas() {
+  let l;
+  try { l = await api('admin/cuentas'); } catch (e) { return falla(e); }
+  const nombre = h('input', { id: 'c-nombre', autocomplete: 'off' });
+  const email = h('input', { id: 'c-email', type: 'email', required: true, autocomplete: 'off' });
+  const clave = h('input', { id: 'c-clave', type: 'password', required: true, minLength: 10, autocomplete: 'new-password' });
+  const boton = h('button.boton', { type: 'submit' }, 'Crear cuenta');
+  pantalla(
+    h('button.enlace', { onclick: lista }, 'Volver a productos'),
+    h('h1', null, 'Cuentas'),
+    h('p', null, 'Quien tenga una cuenta puede cargar productos, precios y fotos. Solo vos, con la cuenta principal, podés crear o quitar cuentas.'),
+    h('ul.cuentas', null, h('li', null, h('div', null, h('strong', null, 'Cuenta principal'), h('span', null, yo.email))),
+      l.map((c) => h('li', null, h('div', null, h('strong', null, c.nombre), h('span', null, c.email)),
+        h('button.enlace', { onclick: async () => { try { await api(`admin/cuentas/${encodeURIComponent(c.email)}`, { method: 'DELETE' }); avisar('Cuenta quitada.'); cuentas(); } catch (e) { falla(e); } } }, 'Quitar')))),
+    h('h2', null, 'Crear una cuenta'),
+    h('form.editar', { onsubmit: (e) => { e.preventDefault(); ocupado(boton, async () => { await api('admin/cuentas', { method: 'POST', body: { nombre: nombre.value, email: email.value, clave: clave.value } }); avisar('Cuenta creada.'); cuentas(); }); } },
+      campo('Nombre', nombre), campo('Correo', email), campo('Contraseña', clave, 'Al menos 10 caracteres. Pasásela a la persona, porque después no se puede ver.'), boton));
+}
