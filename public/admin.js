@@ -109,7 +109,7 @@ function editar(original) {
 
   const pintar = () => colores.replaceChildren(...p.variantes.map((v, i) => h('fieldset.color', null,
     h('div.color-cabeza', null,
-      campo('Color', h('input', { value: v.color, maxLength: 40, placeholder: 'Ej.: Negro', oninput: (e) => { v.color = e.target.value; } })),
+      campo('Color', h('input', { value: v.color, maxLength: 120, placeholder: 'Ej.: Negro', oninput: (e) => { v.color = e.target.value; } }), 'Si en la foto hay varios colores, separalos con comas.'),
       h('div.campo', null, h('span', null, 'Fondo'),
         h('div.fondos', { role: 'group', ariaLabel: 'Color de fondo' }, FONDOS.map((f) => h(`button.f-${f.id}`, { type: 'button', title: f.nombre, ariaLabel: f.nombre, 'aria-pressed': String(v.fondo === f.id), onclick: () => { v.fondo = f.id; pintar(); } })))),
       p.variantes.length > 1 && h('button.enlace', { type: 'button', onclick: () => { p.variantes.splice(i, 1); pintar(); } }, 'Quitar color')),

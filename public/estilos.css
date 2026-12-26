@@ -41,7 +41,7 @@ input:not([type=checkbox], [type=file]), select, textarea { width: 100%; min-hei
 .portada { background: var(--rosa); }
 .portada h1 { padding: 4px 16px clamp(24px, 3vw, 36px); }
 .portada h1 img { width: min(600px, 80vw); margin: auto; }
-.franjas { display: grid; grid-template-columns: repeat(5, 1fr); }
+.franjas { display: grid; grid-template-columns: repeat(6, 1fr); }
 .franja { position: relative; height: clamp(300px, 40vw, 560px); overflow: hidden; }
 .franja img { position: absolute; inset: 20px 0 0; width: 100%; height: calc(100% - 20px); object-fit: cover; object-position: 50% 0; transition: transform .35s ease-out; }
 .franja:hover img { transform: scale(1.04); }
@@ -95,9 +95,9 @@ body:has(dialog[open]) { overflow: hidden; }
 .ficha-datos .precio { font-size: 20px; margin: 0; }
 .ficha-datos .muestras { margin: 0; padding: 4px; gap: 10px; }
 .etiqueta { margin-top: 6px; }
-.talles { display: flex; flex-wrap: wrap; gap: 8px; }
-.talles button { min-width: 48px; min-height: 44px; padding: 0 14px; border-radius: 12px; background: var(--lavanda); font-weight: 600; }
-.talles button[aria-pressed=true] { background: var(--malva); color: #fff; }
+.opciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.opciones button { min-width: 48px; min-height: 44px; padding: 0 14px; border-radius: 12px; background: var(--lavanda); font-weight: 600; }
+.opciones button[aria-pressed=true] { background: var(--malva); color: #fff; }
 .comprar { display: flex; flex-wrap: wrap; gap: 12px; margin-top: auto; padding-top: 16px; }
 .comprar .boton { flex: 1 1 190px; }
 .cantidad { display: inline-flex; align-items: center; border: 1px solid var(--rosa); border-radius: 24px; }

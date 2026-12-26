@@ -7,11 +7,12 @@ let grilla, botonCarrito, cajon, ficha;
 
 // Lo que aparece en la portada: una franja de color por categoría.
 const PORTADA = [
-  { cat: 'vestidos', prod: 'vestido-midi-franjas', v: 1, fondo: 'lavanda' },
-  { cat: 'conjuntos', prod: 'enterito-palazzo', v: 1, fondo: 'vainilla' },
-  { cat: 'tops', prod: 'body-un-hombro', v: 3, fondo: 'malva' },
-  { cat: 'sandalias', prod: 'sandalia-nudo', v: 0, fondo: 'oliva' },
-  { cat: 'hombre', prod: 'conjunto-lino-hombre', v: 0, fondo: 'lavanda' },
+  { cat: 'vestidos', prod: 'vestido-capas-franjas', fondo: 'lavanda' },
+  { cat: 'championes', prod: 'nike-air', fondo: 'vainilla' },
+  { cat: 'conjuntos', prod: 'enterito-palazzo', fondo: 'malva' },
+  { cat: 'sandalias', prod: 'sandalia-nudo', fondo: 'oliva' },
+  { cat: 'tops', prod: 'body-un-hombro', v: 3, fondo: 'lavanda' },
+  { cat: 'hombre', prod: 'polo-camisa', v: 1, fondo: 'vainilla' },
 ];
 
 async function catalogoFijo() {
@@ -67,7 +68,7 @@ export async function iniciar(app) {
   pintarContador();
 }
 
-function franja({ cat, prod, v, fondo }) {
+function franja({ cat, prod, v = 0, fondo }) {
   const c = datos.categorias.find((x) => x.id === cat);
   const enCat = datos.productos.filter((p) => p.categoria === cat);
   const p = enCat.find((x) => x.id === prod) ?? enCat[0];
@@ -77,6 +78,10 @@ function franja({ cat, prod, v, fondo }) {
     h('img', { src: f.src, alt: '' }), h('span', null, c.nombre));
 }
 
+// "Blanco, Rosa" quiere decir que en la misma foto se ven esos dos colores.
+const coloresDe = (v) => v.color.split(',').map((c) => c.trim()).filter(Boolean);
+// El color ya se lee en el nombre, salvo que la foto tenga varios para elegir.
+const enNombre = (p, color) => p.variantes.every((v) => coloresDe(v).length < 2) && plano(p.nombre).includes(plano(color));
 const textoTalle = (t) => (/^talle/i.test(t) ? t.toLowerCase() : `talle ${t}`);
 
 const irAlCatalogo = () => document.querySelector('#catalogo').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
@@ -96,7 +101,7 @@ function pintarGrilla() {
     const t = plano([p.nombre, p.descripcion, ...p.variantes.map((v) => v.color)].join(' '));
     return palabras.every((x) => t.includes(x));
   });
-  grilla.replaceChildren(...(lista.length ? lista.map(tarjeta) : [h('p.vacio', null, 'No encontramos nada con esa búsqueda. Probá con otra palabra o mirá todo el catálogo.')]));
+  grilla.replaceChildren(...(lista.length ? lista.map((p) => tarjeta(p)) : [h('p.vacio', null, 'No encontramos nada con esa búsqueda. Probá con otra palabra o mirá todo el catálogo.')]));
 }
 
 function muestras(p, actual, elegir) {
@@ -107,7 +112,9 @@ function muestras(p, actual, elegir) {
 }
 
 function tarjeta(p) {
-  let v = 0;
+  // Si se busca un color, la tarjeta muestra ese color.
+  const palabras = plano(busqueda).split(/\s+/).filter(Boolean);
+  let v = Math.max(0, p.variantes.findIndex((x) => palabras.some((y) => plano(x.color).includes(y))));
   const caja = h('article.tarjeta');
   const pintar = () => {
     const vv = p.variantes[v];
@@ -124,9 +131,10 @@ function tarjeta(p) {
 /* ---------- ficha de producto ---------- */
 
 function abrirFicha(p, v) {
-  let n = 0, cant = 1, talle = p.talles.length === 1 ? p.talles[0] : '';
+  let color, n = 0, cant = 1, talle = p.talles.length === 1 ? p.talles[0] : '';
   const pintar = () => {
-    const vv = p.variantes[v];
+    const vv = p.variantes[v], colores = coloresDe(vv);
+    if (!colores.includes(color)) color = colores.length > 1 ? undefined : colores[0] ?? '';
     ficha.replaceChildren(h('div.ficha-caja', null,
       h('button.cerrar', { onclick: () => ficha.close(), ariaLabel: 'Cerrar' }, '×'),
       h('div.ficha-fotos', null,
@@ -137,24 +145,29 @@ function abrirFicha(p, v) {
         h('h2', null, p.nombre),
         h('p.precio', null, precio(p.precio)),
         p.descripcion && h('p', null, p.descripcion),
-        h('p.etiqueta', null, 'Color: ', h('strong', null, vv.color)),
+        (p.variantes.length > 1 || (colores.length === 1 && !enNombre(p, color))) && h('p.etiqueta', null, 'Color: ', h('strong', null, vv.color)),
         muestras(p, v, (i) => { v = i; n = 0; pintar(); }),
+        colores.length > 1 && [h('p.etiqueta', null, 'Color'), opciones('Color', colores, color, (c) => { color = c; pintar(); })],
         p.talles.length > 1
-          ? [h('p.etiqueta', null, 'Talle'), h('div.talles', { role: 'group', ariaLabel: 'Talle' }, p.talles.map((t) => h('button', { 'aria-pressed': String(t === talle), onclick: () => { talle = t; pintar(); } }, t)))]
+          ? [h('p.etiqueta', null, 'Talle'), opciones('Talle', p.talles, talle, (t) => { talle = t; pintar(); })]
           : p.talles.length
             ? h('p.etiqueta', null, h('strong', null, textoTalle(p.talles[0]).replace(/^t/, 'T')))
             : [h('label.etiqueta', { htmlFor: 'mi-talle' }, 'Tu talle (te confirmamos si hay)'), h('input', { id: 'mi-talle', type: 'text', maxLength: 20, value: talle, autocomplete: 'off', oninput: (e) => { talle = e.target.value.trim(); } })],
         h('div.comprar', null,
           cantidad(cant, (x) => { cant = Math.max(1, x); pintar(); }),
           h('button.boton', { onclick: () => {
+            if (color === undefined) return avisar('Elegí un color.');
             if (p.talles.length > 1 && !talle) return avisar('Elegí un talle.');
-            agregar({ id: p.id, color: vv.color, talle, cant });
+            agregar({ id: p.id, color, talle, cant });
             ficha.close();
           } }, 'Agregar al carrito')))));
   };
   pintar();
   ficha.showModal();
 }
+
+const opciones = (nombre, lista, actual, elegir) => h('div.opciones', { role: 'group', ariaLabel: nombre },
+  lista.map((x) => h('button', { 'aria-pressed': String(x === actual), onclick: () => elegir(x) }, x)));
 
 function cantidad(n, cambiar) {
   return h('div.cantidad', { role: 'group', ariaLabel: 'Cantidad' },
@@ -168,7 +181,7 @@ function cerrarAfuera(e) { if (e.target === e.currentTarget) e.currentTarget.clo
 
 function buscar(i) {
   const p = datos.productos.find((x) => x.id === i?.id);
-  const v = p?.variantes.find((x) => x.color === i.color);
+  const v = p?.variantes.find((x) => (x.color === '' && i.color === '') || coloresDe(x).includes(i.color));
   return v ? { p, v } : null;
 }
 
@@ -204,7 +217,7 @@ function mensaje() {
   const { suma, faltan } = total();
   const lineas = carrito.map((i) => {
     const { p } = buscar(i);
-    return `• ${i.cant} x ${p.nombre}, ${i.color}${i.talle ? `, ${textoTalle(i.talle)}` : ''}: ${p.precio ? precio(p.precio * i.cant) : 'precio a confirmar'}`;
+    return `• ${i.cant} x ${p.nombre}${i.color && !enNombre(p, i.color) ? `, ${i.color.toLowerCase()}` : ''}${i.talle ? `, ${textoTalle(i.talle)}` : ''}: ${p.precio ? precio(p.precio * i.cant) : 'precio a confirmar'}`;
   });
   const cierre = !suma ? 'Total: a confirmar' : `Total: ${precio(suma)}${faltan ? ' más los productos con precio a confirmar' : ''}`;
   return ['¡Hola br.store! Quiero hacer este pedido:', '', ...lineas, '', cierre].join('\n');
@@ -228,7 +241,7 @@ function pintarCarrito() {
       return h('li', null, foto(v.fotos[0], v.fondo, ''),
         h('div', null,
           h('strong', null, p.nombre),
-          h('p', null, [i.color, i.talle && textoTalle(i.talle)].filter(Boolean).join(', ')),
+          h('p', null, [!enNombre(p, i.color) && i.color, i.talle && textoTalle(i.talle)].filter(Boolean).join(', ')),
           h('p', null, precio(p.precio && p.precio * i.cant)),
           h('div.item-acciones', null,
             cantidad(i.cant, (n) => { if (n < 1) carrito = carrito.filter((x) => x !== i); else i.cant = n; guardar(); pintarCarrito(); }),
