@@ -1,4 +1,4 @@
-import { WHATSAPP, WHATSAPP_VISIBLE } from './config.js';
+import { CON_SERVIDOR, WHATSAPP, WHATSAPP_VISIBLE } from './config.js';
 import { h, precio, api, avisar, foto } from './util.js';
 
 const LLAVE = 'br-carrito';
@@ -14,9 +14,14 @@ const PORTADA = [
   { cat: 'hombre', prod: 'conjunto-lino-hombre', v: 0, fondo: 'lavanda' },
 ];
 
+async function catalogoFijo() {
+  const c = (await import('../lib/catalogo-inicial.mjs')).default;
+  return { ...c, productos: c.productos.filter((p) => p.visible) };
+}
+
 export async function iniciar(app) {
   try {
-    datos = await api('productos');
+    datos = CON_SERVIDOR ? await api('productos') : await catalogoFijo();
   } catch (e) {
     app.replaceChildren(h('div.cargando', null, h('p', null, e.message), h('button.boton', { onclick: () => iniciar(app) }, 'Probar de nuevo')));
     return;
@@ -32,7 +37,7 @@ export async function iniciar(app) {
 
   app.replaceChildren(
     h('header.barra', null,
-      h('a.marca', { href: '#inicio', ariaLabel: 'br.store, inicio' }, h('img', { src: 'img/logo-blanco.svg', alt: 'BR.STORE' })),
+      h('a.marca', { href: '#inicio', onclick: (e) => { e.preventDefault(); scrollTo(0, 0); }, ariaLabel: 'br.store, inicio' }, h('img', { src: 'img/logo-blanco.svg', alt: 'BR.STORE' })),
       botonCarrito),
     h('main', null,
       h('section.portada', { id: 'inicio' },
@@ -54,7 +59,7 @@ export async function iniciar(app) {
     h('footer.pie', null,
       h('img', { src: 'img/logo-blanco.svg', alt: 'BR.STORE' }),
       h('p', null, 'WhatsApp: ', h('a', { href: `https://wa.me/${WHATSAPP}`, target: '_blank', rel: 'noopener' }, WHATSAPP_VISIBLE)),
-      h('p', null, h('a', { href: '#admin' }, 'Administrar la tienda'))),
+      CON_SERVIDOR && h('p', null, h('a', { href: '#admin' }, 'Administrar la tienda'))),
     cajon, ficha);
   // El logo chico de la barra aparece cuando el grande de la portada sale de la pantalla.
   new IntersectionObserver(([e]) => app.querySelector('.barra')?.classList.toggle('sin-logo', e.isIntersecting), { rootMargin: '-64px 0px 0px' }).observe(app.querySelector('.portada h1 img'));

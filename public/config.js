@@ -9,3 +9,5 @@ export const FONDOS = [
   { id: 'oliva', nombre: 'Oliva' },
   { id: 'blanco', nombre: 'Blanco' },
 ];
+// GitHub Pages no corre servidores: ahí la tienda usa el catálogo fijo y no hay administración.
+export const CON_SERVIDOR = !location.hostname.endsWith('.github.io');

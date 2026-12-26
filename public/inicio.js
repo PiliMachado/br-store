@@ -1,5 +1,7 @@
+import { CON_SERVIDOR } from './config.js';
+
 const app = document.querySelector('#app');
-const esAdmin = () => location.hash === '#admin' || /\/admin\/?$/.test(location.pathname);
+const esAdmin = () => CON_SERVIDOR && (location.hash === '#admin' || /\/admin\/?$/.test(location.pathname));
 let vista;
 
 async function mostrar() {

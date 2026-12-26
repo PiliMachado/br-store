@@ -24,6 +24,10 @@ La tienda queda en http://localhost:3000 y la administración en http://localhos
 
 Los productos, las cuentas y las fotos que se suben quedan en Netlify Blobs, así que no hace falta otra base de datos. Volver a publicar no los borra.
 
+## GitHub Pages, sin administración
+
+GitHub Pages publica la rama `main` y muestra el `index.html` de la raíz. Ahí funcionan el catálogo y el carrito, pero no el panel, porque no corre servidores. Los productos y precios se cambian en `lib/catalogo-inicial.mjs`. GitHub no permite usar Pages para tiendas, así que conviene solo para mostrarla mientras se pasa a otro hosting.
+
 ## Administrar
 
 En `/admin`, la cuenta principal carga productos, precios, talles, colores y fotos, y crea cuentas para otras personas. Esas cuentas cargan productos pero no manejan cuentas. Para cambiar la contraseña principal, cambiá `ADMIN_PASSWORD` en Netlify y volvé a publicar.
