@@ -1,5 +1,6 @@
 import { CON_SERVIDOR, WHATSAPP, WHATSAPP_VISIBLE } from './config.js';
 import { h, precio, api, avisar, foto } from './util.js';
+import { PLANILLA, aplicarPlanilla, traerPlanilla } from './planilla.js';
 
 const LLAVE = 'br-carrito';
 let datos, carrito, filtro = 'todo', busqueda = '';
@@ -17,7 +18,11 @@ const PORTADA = [
 
 async function catalogoFijo() {
   const c = (await import('../lib/catalogo-inicial.mjs')).default;
-  return { ...c, productos: c.productos.filter((p) => p.visible) };
+  let productos = c.productos;
+  if (PLANILLA) {
+    try { productos = aplicarPlanilla(productos, await traerPlanilla(PLANILLA)); } catch (e) { console.warn(e); } // sin planilla, quedan los datos del catálogo
+  }
+  return { ...c, productos: productos.filter((p) => p.visible) };
 }
 
 export async function iniciar(app) {
@@ -34,16 +39,22 @@ export async function iniciar(app) {
   botonCarrito = h('button.carrito-boton', { onclick: abrirCarrito });
   cajon = h('dialog.cajon', { ariaLabel: 'Tu pedido', onclick: cerrarAfuera });
   ficha = h('dialog.ficha', { ariaLabel: 'Producto', onclick: cerrarAfuera });
+  const nuevos = datos.productos.filter((p) => p.nuevo);
   const cats = datos.categorias.filter((c) => datos.productos.some((p) => p.categoria === c.id));
 
   app.replaceChildren(
     h('header.barra', null,
       h('a.marca', { href: '#inicio', onclick: (e) => { e.preventDefault(); scrollTo(0, 0); }, ariaLabel: 'br.store, inicio' }, h('img', { src: 'img/logo-blanco.svg', alt: 'BR.STORE' })),
-      botonCarrito),
+      h('div.barra-botones', null,
+        h('button.lupa', { onclick: irABuscar, ariaLabel: 'Buscar productos', title: 'Buscar' }),
+        botonCarrito)),
     h('main', null,
       h('section.portada', { id: 'inicio' },
         h('h1', null, h('img', { src: 'img/logo-blanco.svg', alt: 'br.store' })),
         h('div.franjas', null, PORTADA.map(franja))),
+      nuevos.length > 0 && h('section.nuevos', { id: 'nuevos' },
+        h('h2', null, 'Nuevos ingresos'),
+        h('div.nuevos-fila', null, nuevos.map((p) => tarjeta(p)))),
       h('section.catalogo', { id: 'catalogo' },
         h('div.catalogo-cabeza', null,
           h('h2', null, 'Catálogo'),
@@ -83,6 +94,12 @@ const coloresDe = (v) => v.color.split(',').map((c) => c.trim()).filter(Boolean)
 // El color ya se lee en el nombre, salvo que la foto tenga varios para elegir.
 const enNombre = (p, color) => p.variantes.every((v) => coloresDe(v).length < 2) && plano(p.nombre).includes(plano(color));
 const textoTalle = (t) => (/^talle/i.test(t) ? t.toLowerCase() : `talle ${t}`);
+
+function irABuscar() {
+  filtrar('todo');
+  document.querySelector('#buscar').focus({ preventScroll: true });
+  document.querySelector('#catalogo').scrollIntoView();
+}
 
 const irAlCatalogo = () => document.querySelector('#catalogo').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 

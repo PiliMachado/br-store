@@ -28,6 +28,15 @@ Los productos, las cuentas y las fotos que se suben quedan en Netlify Blobs, as�
 
 GitHub Pages publica la rama `main` y muestra el `index.html` de la raíz. Ahí funcionan el catálogo y el carrito, pero no el panel, porque no corre servidores. Los productos y precios se cambian en `lib/catalogo-inicial.mjs`. GitHub no permite usar Pages para tiendas, así que conviene solo para mostrarla mientras se pasa a otro hosting.
 
+## Planilla de Google
+
+La página puede tomar de una planilla de Google el precio, los talles, si el producto se muestra y si es un nuevo ingreso. Une cada fila con su producto por la columna Código.
+
+1. En la planilla, tocá Compartir y elegí "Cualquier persona con el enlace" como lector. Todo lo que tenga la planilla queda a la vista de quien consiga el enlace.
+2. Pegá el enlace en `PLANILLA`, en `public/planilla.js`.
+
+Los cambios se ven al recargar la página, en alrededor de un minuto. Lo que está completo en la planilla manda sobre la administración, y lo vacío queda como se cargó ahí. Las fotos y los productos se agregan desde la administración.
+
 ## Administrar
 
 En `/admin`, la cuenta principal carga productos, precios, talles, colores y fotos, y crea cuentas para otras personas. Esas cuentas cargan productos pero no manejan cuentas. Para cambiar la contraseña principal, cambiá `ADMIN_PASSWORD` en Netlify y volvé a publicar.

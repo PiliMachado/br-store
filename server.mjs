@@ -9,7 +9,7 @@ import { storeArchivos } from './lib/store-archivos.mjs';
 const raiz = fileURLToPath(new URL('.', import.meta.url));
 const tipos = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.wasm': 'application/wasm' };
 
-export function crearServidor({ carpeta = join(raiz, '.datos'), env = process.env } = {}) {
+export function crearServidor({ carpeta = join(raiz, '.datos'), env = process.env, planilla } = {}) {
   const store = storeArchivos(carpeta);
   return createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host}`);
@@ -18,7 +18,7 @@ export function crearServidor({ carpeta = join(raiz, '.datos'), env = process.en
       for await (const p of req) partes.push(p);
       const r = await manejar(new Request(url, {
         method: req.method, headers: req.headers, body: ['GET', 'HEAD'].includes(req.method) ? undefined : Buffer.concat(partes),
-      }), { store, env, ip: req.socket.remoteAddress });
+      }), { store, env, planilla, ip: req.socket.remoteAddress });
       res.writeHead(r.status, Object.fromEntries(r.headers));
       return res.end(Buffer.from(await r.arrayBuffer()));
     }

@@ -57,14 +57,19 @@ function lista() {
     const t = buscado.toLowerCase();
     filas.replaceChildren(...datos.productos.filter((p) => p.nombre.toLowerCase().includes(t)).map(fila));
   };
-  const sinPrecio = datos.productos.filter((p) => !p.precio).length;
+  const sinPrecio = datos.productos.filter((p) => !valor(p, 'precio')).length;
   pintar();
   pantalla(
     h('div.admin-cabeza', null, h('h1', null, 'Productos'), h('button.boton', { onclick: () => editar(null) }, 'Agregar producto')),
-    h('p', null, `${datos.productos.length} productos.`, sinPrecio ? ` ${sinPrecio} todavía no tienen precio y se muestran como "Consultar precio".` : ''),
+    h('p', null, `${datos.productos.length} productos.`, sinPrecio ? ` ${sinPrecio} todavía no tienen precio y se muestran como "Consultar precio".` : '',
+      Object.keys(datos.planilla ?? {}).length > 0 && h('span.de-planilla', null, ' Lo que está completo en la planilla de Google se cambia allá.')),
     h('input.buscar', { type: 'search', id: 'buscar-admin', placeholder: 'Buscar producto', ariaLabel: 'Buscar producto', value: buscado, oninput: (e) => { buscado = e.target.value; pintar(); } }),
     filas);
 }
+
+// Lo que está completo en la planilla de Google se cambia allá, para que no haya dos datos distintos.
+const dePlanilla = (p, clave) => Object.hasOwn(datos.planilla?.[p.id] ?? {}, clave);
+const valor = (p, clave) => (dePlanilla(p, clave) ? datos.planilla[p.id][clave] : p[clave]);
 
 const enteroOVacio = (t) => { const x = t.replace(/[\s.$]/g, ''); return x === '' ? null : Number(x); };
 
@@ -75,33 +80,42 @@ function fila(p) {
     Object.assign(p, nuevo);
     avisar('Guardado.');
   };
-  const precio = h('input', { type: 'text', inputMode: 'numeric', value: p.precio ?? '', placeholder: 'Sin precio', ariaLabel: `Precio de ${p.nombre}`,
+  const precio = h('input', { type: 'text', inputMode: 'numeric', value: valor(p, 'precio') ?? '', disabled: dePlanilla(p, 'precio'), title: dePlanilla(p, 'precio') ? 'Se cambia en la planilla' : '', placeholder: 'Sin precio', ariaLabel: `Precio de ${p.nombre}`,
     onchange: async (e) => {
       try { await guardar({ precio: enteroOVacio(e.target.value) }); } catch (x) { falla(x); }
       e.target.value = p.precio ?? '';
     },
     onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); } });
-  const visible = h('input', { type: 'checkbox', checked: p.visible, onchange: async (e) => {
-    try { await guardar({ visible: e.target.checked }); } catch (x) { falla(x); }
-    e.target.checked = p.visible;
-  } });
+  const marca = (clave, texto) => {
+    const fijo = dePlanilla(p, clave);
+    return h('label.interruptor', { title: fijo && 'Se cambia en la planilla' }, h('input', { type: 'checkbox', checked: valor(p, clave), disabled: fijo, onchange: async (e) => {
+      try { await guardar({ [clave]: e.target.checked }); } catch (x) { falla(x); }
+      e.target.checked = Boolean(p[clave]);
+    } }), texto);
+  };
   return h('li', null, foto(v.fotos[0], v.fondo, ''),
     h('div.fila-nombre', null, h('strong', null, p.nombre), h('span', null, p.variantes.map((x) => x.color).join(', '))),
     h('label.fila-precio', null, '$', precio),
-    h('label.interruptor', null, visible, 'Visible'),
+    h('div.fila-marcas', null, marca('visible', 'Visible'), marca('nuevo', 'Nuevo ingreso')),
     h('button.boton.suave', { onclick: () => editar(p) }, 'Editar'));
 }
 
 /* ---------- edición ---------- */
 
 function editar(original) {
-  const p = structuredClone(original ?? { nombre: '', categoria: datos.categorias[0].id, descripcion: '', precio: null, talles: [], visible: true, variantes: [{ color: '', fondo: 'lavanda', fotos: [] }] });
+  const p = structuredClone(original ?? { nombre: '', categoria: datos.categorias[0].id, descripcion: '', precio: null, talles: [], visible: true, nuevo: true, variantes: [{ color: '', fondo: 'lavanda', fotos: [] }] });
   const nombre = h('input', { id: 'p-nombre', required: true, maxLength: 100, value: p.nombre });
   const categoria = h('select', { id: 'p-categoria' }, datos.categorias.map((c) => h('option', { value: c.id, selected: c.id === p.categoria }, c.nombre)));
   const precio = h('input', { id: 'p-precio', type: 'text', inputMode: 'numeric', value: p.precio ?? '', placeholder: 'Consultar precio' });
   const talles = h('input', { id: 'p-talles', value: p.talles.join(', '), placeholder: 'S, M, L' });
   const descripcion = h('textarea', { id: 'p-desc', rows: 3, maxLength: 600, value: p.descripcion });
   const visible = h('input', { type: 'checkbox', checked: p.visible });
+  const nuevo = h('input', { type: 'checkbox', checked: Boolean(p.nuevo) });
+  for (const [clave, control] of Object.entries({ precio, talles, visible, nuevo })) {
+    if (!dePlanilla(p, clave)) continue;
+    control.disabled = true; control.title = 'Se cambia en la planilla';
+    if (control.type === 'checkbox') control.checked = valor(p, clave); else control.value = [valor(p, clave)].flat().join(', ');
+  }
   const quitar = h('input', { type: 'checkbox', checked: puedeQuitarFondo });
   const colores = h('div.colores');
   const guardar = h('button.boton', { type: 'submit' }, 'Guardar');
@@ -154,7 +168,8 @@ function editar(original) {
     h('form.editar', { onsubmit: (e) => {
       e.preventDefault();
       ocupado(guardar, async () => {
-        const body = { ...p, nombre: nombre.value, categoria: categoria.value, precio: enteroOVacio(precio.value), talles: talles.value.split(',').map((t) => t.trim()).filter(Boolean), descripcion: descripcion.value, visible: visible.checked };
+        const body = { ...p, nombre: nombre.value, categoria: categoria.value, precio: enteroOVacio(precio.value), talles: talles.value.split(',').map((t) => t.trim()).filter(Boolean), descripcion: descripcion.value, visible: visible.checked, nuevo: nuevo.checked };
+        for (const clave of ['precio', 'talles', 'visible', 'nuevo']) if (dePlanilla(p, clave)) body[clave] = p[clave];
         const conFotos = body.variantes.filter((v) => v.fotos.length);
         const nombres = conFotos.map((v) => v.color.trim().toLowerCase());
         if (conFotos.length > 1 && (nombres.includes('') || new Set(nombres).size < nombres.length)) throw new Error('Poné un nombre distinto a cada color.');
@@ -172,6 +187,7 @@ function editar(original) {
       colores,
       h('button.boton.suave', { type: 'button', onclick: () => { p.variantes.push({ color: '', fondo: FONDOS[p.variantes.length % 5].id, fotos: [] }); pintar(); } }, 'Agregar otro color'),
       h('label.interruptor', null, visible, 'Mostrar en la tienda'),
+      h('label.interruptor', null, nuevo, 'Mostrar en Nuevos ingresos'),
       h('div.acciones', null, guardar, original && borrar)));
 }
 
