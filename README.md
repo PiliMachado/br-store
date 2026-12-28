@@ -41,6 +41,8 @@ Los cambios se ven al recargar la página, en alrededor de un minuto. Lo que est
 
 En `/admin`, la cuenta principal carga productos, precios, talles, colores y fotos, y crea cuentas para otras personas. Esas cuentas cargan productos pero no manejan cuentas. Para cambiar la contraseña principal, cambiá `ADMIN_PASSWORD` en Netlify y volvé a publicar.
 
+Los productos se editan y se eliminan desde la lista. Las fotos subidas con su fondo tienen un botón para quitarlo después.
+
 Al subir una foto, la página le quita el fondo en el mismo teléfono o computadora y le pone el color elegido. La primera vez baja unos 60 MB, así que conviene hacerlo con wifi.
 
 ## Archivos

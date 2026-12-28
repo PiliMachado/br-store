@@ -104,3 +104,23 @@ test('después de muchos intentos fallidos se bloquea el ingreso', async () => {
   for (let i = 0; i < 8; i++) assert.equal((await entrar(env.ADMIN_EMAIL, 'mala')).status, 401);
   assert.equal((await entrar(env.ADMIN_EMAIL, env.ADMIN_PASSWORD)).status, 429);
 });
+
+test('un producto nuevo del catálogo inicial entra aunque ya haya cambios guardados, y no revive si se elimina', async () => {
+  const otra = await mkdtemp(join(tmpdir(), 'br-'));
+  const s = crearServidor({ carpeta: otra, env, planilla: { enlace: '' } });
+  const { storeArchivos } = await import('../lib/store-archivos.mjs');
+  const { default: inicial } = await import('../lib/catalogo-inicial.mjs');
+  const id = inicial.productos.find((p) => p.posterior).id;
+  await storeArchivos(otra).guardar('catalogo', { ...inicial, productos: inicial.productos.slice(0, 5).filter((p) => p.id !== id) });
+  await new Promise((ok) => s.listen(0, ok));
+  const u = `http://localhost:${s.address().port}/api/`;
+  const ids = async () => (await (await fetch(`${u}productos`)).json()).productos.map((p) => p.id);
+  try {
+    const antes = await ids();
+    assert.equal(antes[0], id);
+    assert.ok(antes.length <= 6); // los que faltaban de antes no vuelven
+    const r = await fetch(`${u}entrar`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: env.ADMIN_EMAIL, clave: env.ADMIN_PASSWORD }) });
+    await fetch(`${u}admin/productos/${id}`, { method: 'DELETE', headers: { cookie: r.headers.get('set-cookie').split(';')[0] } });
+    assert.ok(!(await ids()).includes(id));
+  } finally { s.close(); await rm(otra, { recursive: true }); }
+});

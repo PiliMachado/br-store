@@ -2,7 +2,8 @@ import { FONDOS } from './config.js';
 import { h, api, avisar, foto } from './util.js';
 import { achicar, quitarFondo, puedeQuitarFondo } from './fotos.js';
 
-let raiz, yo, datos, buscado = '';
+let raiz, yo, datos, buscado = '', ver = 'todos';
+const originales = new WeakMap(); // foto subida ahora → archivo original, para poder volver atrás
 
 export async function iniciar(app) {
   raiz = app;
@@ -53,9 +54,14 @@ function pantalla(...x) { raiz.replaceChildren(cabecera(), h('main.admin', null,
 
 function lista() {
   const filas = h('ul.filas');
+  const grupos = [['todos', 'Todos', () => true], ['nuevos', 'Nuevos ingresos', (p) => valor(p, 'nuevo')], ['sin-precio', 'Sin precio', (p) => !valor(p, 'precio')]];
+  const filtros = h('div.filtros', { role: 'group', ariaLabel: 'Qué productos ver' }, grupos.map(([id, texto]) => h('button', { 'data-ver': id, onclick: () => { ver = id; pintar(); } }, texto)));
   const pintar = () => {
     const t = buscado.toLowerCase();
-    filas.replaceChildren(...datos.productos.filter((p) => p.nombre.toLowerCase().includes(t)).map(fila));
+    const va = grupos.find(([id]) => id === ver)[2];
+    const lista = datos.productos.filter((p) => va(p) && p.nombre.toLowerCase().includes(t));
+    filtros.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.ver === ver));
+    filas.replaceChildren(...(lista.length ? lista.map(fila) : [h('li.vacio', null, 'No hay productos para mostrar.')]));
   };
   const sinPrecio = datos.productos.filter((p) => !valor(p, 'precio')).length;
   pintar();
@@ -64,7 +70,7 @@ function lista() {
     h('p', null, `${datos.productos.length} productos.`, sinPrecio ? ` ${sinPrecio} todavía no tienen precio y se muestran como "Consultar precio".` : '',
       Object.keys(datos.planilla ?? {}).length > 0 && h('span.de-planilla', null, ' Lo que está completo en la planilla de Google se cambia allá.')),
     h('input.buscar', { type: 'search', id: 'buscar-admin', placeholder: 'Buscar producto', ariaLabel: 'Buscar producto', value: buscado, oninput: (e) => { buscado = e.target.value; pintar(); } }),
-    filas);
+    filtros, filas);
 }
 
 // Lo que está completo en la planilla de Google se cambia allá, para que no haya dos datos distintos.
@@ -97,7 +103,19 @@ function fila(p) {
     h('div.fila-nombre', null, h('strong', null, p.nombre), h('span', null, p.variantes.map((x) => x.color).join(', '))),
     h('label.fila-precio', null, '$', precio),
     h('div.fila-marcas', null, marca('visible', 'Visible'), marca('nuevo', 'Nuevo ingreso')),
-    h('button.boton.suave', { onclick: () => editar(p) }, 'Editar'));
+    h('div.fila-acciones', null, h('button.boton.suave', { onclick: () => editar(p) }, 'Editar'), botonEliminar(p, 'Eliminar')));
+}
+
+function botonEliminar(p, texto) {
+  const b = h('button.enlace', { type: 'button', ariaLabel: `Eliminar ${p.nombre}`, onclick: () => {
+    if (!b.dataset.seguro) {
+      b.dataset.seguro = 1; b.textContent = 'Tocá de nuevo para eliminarlo';
+      setTimeout(() => { if (!b.disabled) { delete b.dataset.seguro; b.textContent = texto; } }, 5000);
+      return;
+    }
+    ocupado(b, async () => { await api(`admin/productos/${p.id}`, { method: 'DELETE' }); avisar('Producto eliminado.'); await cargar(); });
+  } }, texto);
+  return b;
 }
 
 /* ---------- edición ---------- */
@@ -124,15 +142,33 @@ function editar(original) {
   const pintar = () => colores.replaceChildren(...p.variantes.map((v, i) => h('fieldset.color', null,
     h('div.color-cabeza', null,
       campo('Color', h('input', { value: v.color, maxLength: 120, placeholder: 'Ej.: Negro', oninput: (e) => { v.color = e.target.value; } }), 'Si en la foto hay varios colores, separalos con comas.'),
-      h('div.campo', null, h('span', null, 'Fondo'),
+      h('div.campo', null, h('span', null, 'Color de fondo'),
         h('div.fondos', { role: 'group', ariaLabel: 'Color de fondo' }, FONDOS.map((f) => h(`button.f-${f.id}`, { type: 'button', title: f.nombre, ariaLabel: f.nombre, 'aria-pressed': String(v.fondo === f.id), onclick: () => { v.fondo = f.id; pintar(); } })))),
       p.variantes.length > 1 && h('button.enlace', { type: 'button', onclick: () => { p.variantes.splice(i, 1); pintar(); } }, 'Quitar color')),
     h('div.fotos', null,
       v.fotos.map((f, j) => h('div.foto-editar', null, foto(f, v.fondo, `Foto ${j + 1}`),
         h('div', null,
           j > 0 && h('button.enlace', { type: 'button', onclick: () => { v.fotos.unshift(...v.fotos.splice(j, 1)); pintar(); } }, 'Usar primera'),
-          h('button.enlace', { type: 'button', onclick: () => { v.fotos.splice(j, 1); pintar(); } }, 'Quitar')))),
+          puedeQuitarFondo && !f.recorte && h('button.enlace', { type: 'button', onclick: (e) => cambiarFondo(e.target, f, true) }, 'Quitar fondo'),
+          f.recorte && originales.has(f) && h('button.enlace', { type: 'button', onclick: (e) => cambiarFondo(e.target, f, false) }, 'Volver a la original'),
+          h('button.enlace', { type: 'button', onclick: () => { v.fotos.splice(j, 1); pintar(); } }, 'Borrar foto')))),
       h('label.subir', null, h('input', { type: 'file', accept: 'image/*', multiple: true, onchange: (e) => subir(v, [...e.target.files], e.target) }), h('span', null, 'Subir fotos'))))));
+
+  // Quita el fondo de una foto ya subida, o vuelve a poner la original.
+  function cambiarFondo(boton, f, quitarlo) {
+    cargando++; guardar.disabled = true;
+    ocupado(boton, async () => {
+      const original = originales.get(f) ?? await (await fetch(f.src)).blob();
+      let lista;
+      if (quitarlo) {
+        try { lista = await quitarFondo(original); } catch (e) { console.error(e); throw new Error('No pudimos quitar el fondo. Probá con otra foto, donde se vea bien el producto.'); }
+      } else lista = await achicar(original);
+      f.src = (await api('admin/fotos', { method: 'POST', body: lista })).src;
+      f.recorte = quitarlo;
+      originales.set(f, original);
+      pintar();
+    }).finally(() => { if (!--cargando) guardar.disabled = false; });
+  }
 
   async function subir(v, archivos, control) {
     const texto = control.nextElementSibling;
@@ -146,7 +182,9 @@ function editar(original) {
           try { lista = await quitarFondo(a); recorte = true; } catch (e) { console.error(e); avisar('No pudimos quitar el fondo. Subimos la foto completa.'); }
         }
         lista ??= await achicar(a);
-        v.fotos.push({ src: (await api('admin/fotos', { method: 'POST', body: lista })).src, recorte });
+        const f = { src: (await api('admin/fotos', { method: 'POST', body: lista })).src, recorte };
+        originales.set(f, a);
+        v.fotos.push(f);
       } catch (e) {
         avisar(e.message);
         if (e.status === 401) break;
@@ -155,11 +193,6 @@ function editar(original) {
     if (!--cargando) guardar.disabled = false;
     pintar();
   }
-
-  const borrar = h('button.enlace', { type: 'button', onclick: () => {
-    if (!borrar.dataset.seguro) { borrar.dataset.seguro = 1; borrar.textContent = 'Tocá de nuevo para eliminarlo definitivamente'; return; }
-    ocupado(borrar, async () => { await api(`admin/productos/${p.id}`, { method: 'DELETE' }); avisar('Producto eliminado.'); await cargar(); });
-  } }, 'Eliminar producto');
 
   pintar();
   pantalla(
@@ -183,12 +216,12 @@ function editar(original) {
       campo('Talles', talles, 'Separados por comas. Si no ponés ninguno, quien compra escribe el suyo.'),
       campo('Descripción', descripcion),
       h('h2', null, 'Colores y fotos'),
-      puedeQuitarFondo && h('label.interruptor', null, quitar, 'Quitar el fondo de las fotos que suba y poner el color elegido'),
+      puedeQuitarFondo && h('label.interruptor', null, quitar, 'Al subir una foto, quitarle el fondo y poner el color elegido'),
       colores,
       h('button.boton.suave', { type: 'button', onclick: () => { p.variantes.push({ color: '', fondo: FONDOS[p.variantes.length % 5].id, fotos: [] }); pintar(); } }, 'Agregar otro color'),
       h('label.interruptor', null, visible, 'Mostrar en la tienda'),
       h('label.interruptor', null, nuevo, 'Mostrar en Nuevos ingresos'),
-      h('div.acciones', null, guardar, original && borrar)));
+      h('div.acciones', null, guardar, original && botonEliminar(p, 'Eliminar producto'))));
 }
 
 /* ---------- cuentas ---------- */
