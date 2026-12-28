@@ -48,7 +48,7 @@ test('sin sesión, o con una inventada, no se puede administrar', async () => {
 
 test('la cookie no es accesible desde scripts ni desde otros sitios', async () => {
   const r = await entrar(env.ADMIN_EMAIL, env.ADMIN_PASSWORD);
-  assert.match(r.headers.get('set-cookie'), /HttpOnly; SameSite=Strict/);
+  assert.match(r.headers.get('set-cookie'), /HttpOnly; SameSite=Lax/);
   assert.equal((await pedir('admin/productos', { method: 'POST', body: {}, cookie: r.cookie, headers: { origin: 'https://otro.com' } })).status, 403);
 });
 
@@ -98,6 +98,14 @@ test('una cuenta creada puede cargar productos pero no manejar cuentas, y al qui
   assert.equal((await pedir('admin/cuentas', { cookie: ana.cookie })).status, 403);
   await pedir('admin/cuentas/ana%40ejemplo.uy', { method: 'DELETE', cookie });
   assert.equal((await pedir('admin/productos', { cookie: ana.cookie })).status, 401);
+});
+
+test('se puede administrar aunque el navegador no guarde la cookie, y el error dice por qué', async () => {
+  const { datos } = await entrar(env.ADMIN_EMAIL, env.ADMIN_PASSWORD);
+  assert.equal((await pedir('admin/productos', { headers: { 'x-br-sesion': datos.sesion } })).status, 200);
+  assert.equal((await pedir('admin/productos', { cookie: 'br_sesion=vieja.x', headers: { 'x-br-sesion': datos.sesion } })).status, 200);
+  assert.match((await pedir('admin/productos')).datos.error, /no guardó tu ingreso/);
+  assert.match((await pedir('admin/productos', { headers: { 'x-br-sesion': `${datos.sesion}x` } })).datos.error, /No pudimos comprobar/);
 });
 
 test('después de muchos intentos fallidos se bloquea el ingreso', async () => {

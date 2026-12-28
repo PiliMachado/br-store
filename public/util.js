@@ -15,13 +15,17 @@ export function h(etiqueta, props, ...hijos) {
 
 export const precio = (n) => (n ? `$ ${String(n).replace(/\B(?=(\d{3})+$)/g, '.')}` : 'Consultar precio');
 
+// Copia de la sesión, solo en memoria, para los navegadores que no guardan la cookie.
+let sesion = '';
+
 export async function api(ruta, { method = 'GET', body } = {}) {
   let r;
   try {
     const esFoto = body instanceof Blob;
     r = await fetch(`api/${ruta}`, {
       method,
-      headers: body ? { 'Content-Type': esFoto ? body.type : 'application/json' } : {},
+      credentials: 'same-origin',
+      headers: { ...(body && { 'Content-Type': esFoto ? body.type : 'application/json' }), ...(sesion && { 'X-BR-Sesion': sesion }) },
       body: body && !esFoto ? JSON.stringify(body) : body,
     });
   } catch {
@@ -29,6 +33,8 @@ export async function api(ruta, { method = 'GET', body } = {}) {
   }
   const datos = await r.json().catch(() => null);
   if (!r.ok) throw Object.assign(new Error(datos?.error ?? 'Algo falló. Probá de nuevo.'), { status: r.status });
+  if (ruta === 'entrar') sesion = datos.sesion;
+  if (ruta === 'salir') sesion = '';
   return datos;
 }
 
