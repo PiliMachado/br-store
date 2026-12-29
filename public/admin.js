@@ -120,7 +120,7 @@ function botonEliminar(p, texto) {
 
 /* ---------- edición ---------- */
 
-const TALLES = [['S', 'M', 'L', 'XL', 'XXL', 'Talle único'], Array.from({ length: 35 }, (_, i) => String(24 + i))];
+const TALLES = [['S', 'M', 'L', 'XL', 'XXL', 'Talle único'], Array.from({ length: 55 }, (_, i) => String(4 + i))];
 
 // Botones para marcar talles. Los que ya estaban cargados y no son de la lista aparecen aparte, para no perderlos.
 function elegirTalles(iniciales, fijo) {
