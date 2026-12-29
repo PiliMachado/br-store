@@ -120,19 +120,38 @@ function botonEliminar(p, texto) {
 
 /* ---------- edición ---------- */
 
+const TALLES = [['S', 'M', 'L', 'XL', 'XXL', 'Talle único'], Array.from({ length: 35 }, (_, i) => String(24 + i))];
+
+// Botones para marcar talles. Los que ya estaban cargados y no son de la lista aparecen aparte, para no perderlos.
+function elegirTalles(iniciales, fijo) {
+  const marcados = new Set(iniciales);
+  const otros = iniciales.filter((t) => !TALLES.flat().includes(t));
+  const filas = [...TALLES, otros].filter((f) => f.length);
+  const boton = (t) => h('button', { type: 'button', disabled: fijo, ariaLabel: /^talle/i.test(t) ? t : `Talle ${t}`, 'aria-pressed': String(marcados.has(t)), onclick: (e) => {
+    if (!marcados.delete(t)) marcados.add(t);
+    e.currentTarget.setAttribute('aria-pressed', String(marcados.has(t)));
+  } }, t);
+  return {
+    elemento: h('div.campo', { role: 'group', ariaLabel: 'Talles' }, h('span', null, 'Talles'),
+      filas.map((f) => h('div.opciones.talles', null, f.map(boton))),
+      h('small', null, fijo ? 'Los talles de este producto están en la planilla de Google y se cambian allá.' : 'Tocá los que haya. Si no marcás ninguno, quien compra escribe el suyo.')),
+    valor: () => filas.flat().filter((t) => marcados.has(t)),
+  };
+}
+
 function editar(original) {
   const p = structuredClone(original ?? { nombre: '', categoria: datos.categorias[0].id, descripcion: '', precio: null, talles: [], visible: true, nuevo: true, variantes: [{ color: '', fondo: 'lavanda', fotos: [] }] });
   const nombre = h('input', { id: 'p-nombre', required: true, maxLength: 100, value: p.nombre });
   const categoria = h('select', { id: 'p-categoria' }, datos.categorias.map((c) => h('option', { value: c.id, selected: c.id === p.categoria }, c.nombre)));
   const precio = h('input', { id: 'p-precio', type: 'text', inputMode: 'numeric', value: p.precio ?? '', placeholder: 'Consultar precio' });
-  const talles = h('input', { id: 'p-talles', value: p.talles.join(', '), placeholder: 'S, M, L' });
+  const talles = elegirTalles(valor(p, 'talles'), dePlanilla(p, 'talles'));
   const descripcion = h('textarea', { id: 'p-desc', rows: 3, maxLength: 600, value: p.descripcion });
   const visible = h('input', { type: 'checkbox', checked: p.visible });
   const nuevo = h('input', { type: 'checkbox', checked: Boolean(p.nuevo) });
-  for (const [clave, control] of Object.entries({ precio, talles, visible, nuevo })) {
+  for (const [clave, control] of Object.entries({ precio, visible, nuevo })) {
     if (!dePlanilla(p, clave)) continue;
     control.disabled = true; control.title = 'Se cambia en la planilla';
-    if (control.type === 'checkbox') control.checked = valor(p, clave); else control.value = [valor(p, clave)].flat().join(', ');
+    if (control.type === 'checkbox') control.checked = valor(p, clave); else control.value = valor(p, clave);
   }
   const quitar = h('input', { type: 'checkbox', checked: puedeQuitarFondo });
   const colores = h('div.colores');
@@ -201,7 +220,7 @@ function editar(original) {
     h('form.editar', { onsubmit: (e) => {
       e.preventDefault();
       ocupado(guardar, async () => {
-        const body = { ...p, nombre: nombre.value, categoria: categoria.value, precio: enteroOVacio(precio.value), talles: talles.value.split(',').map((t) => t.trim()).filter(Boolean), descripcion: descripcion.value, visible: visible.checked, nuevo: nuevo.checked };
+        const body = { ...p, nombre: nombre.value, categoria: categoria.value, precio: enteroOVacio(precio.value), talles: talles.valor(), descripcion: descripcion.value, visible: visible.checked, nuevo: nuevo.checked };
         for (const clave of ['precio', 'talles', 'visible', 'nuevo']) if (dePlanilla(p, clave)) body[clave] = p[clave];
         const conFotos = body.variantes.filter((v) => v.fotos.length);
         const nombres = conFotos.map((v) => v.color.trim().toLowerCase());
@@ -213,7 +232,7 @@ function editar(original) {
     } },
       campo('Nombre', nombre),
       h('div.dos', null, campo('Categoría', categoria), campo('Precio en pesos', precio, 'Si lo dejás vacío dice "Consultar precio".')),
-      campo('Talles', talles, 'Separados por comas. Si no ponés ninguno, quien compra escribe el suyo.'),
+      talles.elemento,
       campo('Descripción', descripcion),
       h('h2', null, 'Colores y fotos'),
       puedeQuitarFondo && h('label.interruptor', null, quitar, 'Al subir una foto, quitarle el fondo y poner el color elegido'),
