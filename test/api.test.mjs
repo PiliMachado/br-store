@@ -119,11 +119,12 @@ test('un producto nuevo del catálogo inicial entra aunque ya haya cambios guard
   const { storeArchivos } = await import('../lib/store-archivos.mjs');
   const { default: inicial } = await import('../lib/catalogo-inicial.mjs');
   const id = inicial.productos.find((p) => p.posterior).id;
-  await storeArchivos(otra).guardar('catalogo', { ...inicial, productos: inicial.productos.slice(0, 5).filter((p) => p.id !== id) });
+  await storeArchivos(otra).guardar('catalogo', { categorias: inicial.categorias.slice(0, 2), productos: inicial.productos.slice(0, 5).filter((p) => p.id !== id) });
   await new Promise((ok) => s.listen(0, ok));
   const u = `http://localhost:${s.address().port}/api/`;
   const ids = async () => (await (await fetch(`${u}productos`)).json()).productos.map((p) => p.id);
   try {
+    assert.ok((await (await fetch(`${u}productos`)).json()).categorias.some((c) => c.id === 'otros'));
     const antes = await ids();
     assert.equal(antes[0], id);
     assert.ok(antes.length <= 6); // los que faltaban de antes no vuelven
